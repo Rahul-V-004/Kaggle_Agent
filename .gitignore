@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Testing & Linters
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Datasets & Generated Artifacts (never commit data or model outputs)
+datasets/*
+!datasets/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+mlruns/
+*.sqlite
+*.sqlite3
+*.db
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

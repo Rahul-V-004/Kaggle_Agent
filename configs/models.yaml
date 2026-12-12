@@ -1,0 +1,54 @@
+# Per-node LiteLLM routing configuration.
+# Swap any node's model or provider here without changing Python code.
+# NVIDIA Build uses the `nvidia_nim/` prefix in LiteLLM with NVIDIA_NIM_API_KEY.
+
+defaults:
+  temperature: 0.1
+  max_tokens: 2048
+  timeout_sec: 90
+  max_retries: 2
+
+roles:
+  intake:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.0
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
+
+  eda:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.1
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
+
+  lock_cv:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.0
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
+
+  planner:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.2
+    max_tokens: 3072
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
+
+  repair:
+    model: nvidia_nim/qwen/qwen2.5-coder-32b-instruct
+    temperature: 0.0
+    fallbacks:
+      - nvidia_nim/meta/llama-3.3-70b-instruct
+
+  reflector:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.1
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
+
+  report:
+    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    temperature: 0.2
+    max_tokens: 4096
+    fallbacks:
+      - nvidia_nim/qwen/qwen2.5-72b-instruct
