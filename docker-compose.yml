@@ -1,0 +1,107 @@
+services:
+  ml-sandbox:
+    build:
+      context: .
+      dockerfile: sandbox_server/Dockerfile
+    container_name: kaggle-agent-ml-sandbox
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./datasets:/datasets:ro
+      - ./artifacts:/artifacts:rw
+    environment:
+      SANDBOX_HOST: 0.0.0.0
+      SANDBOX_PORT: 8001
+      SANDBOX_DATASETS_DIR: /datasets
+      SANDBOX_ARTIFACTS_DIR: /artifacts
+      SANDBOX_ENFORCE_DATASETS_ROOT: "true"
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    networks:
+      - sandbox-internal
+      - host-bridge
+    mem_limit: 4g
+    cpus: 2.0
+    depends_on:
+      mlflow:
+        condition: service_started
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    container_name: kaggle-agent-mlflow
+    ports:
+      - "5001:5000"
+    volumes:
+      - ./artifacts:/artifacts:rw
+    command: >
+      sh -c "mkdir -p /artifacts/mlflow/runs &&
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////artifacts/mlflow/mlflow.db
+      --default-artifact-root /artifacts/mlflow/runs"
+    networks:
+      - sandbox-internal
+      - host-bridge
+    mem_limit: 1g
+    restart: unless-stopped
+
+  langfuse-db:
+    image: postgres:16-alpine
+    container_name: kaggle-agent-langfuse-db
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse_local_pw
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - observability-net
+    mem_limit: 512m
+    restart: unless-stopped
+
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: kaggle-agent-langfuse
+    ports:
+      - "3000:3000"
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse_local_pw@langfuse-db:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: local-dev-nextauth-secret-change-in-prod
+      SALT: local-dev-salt-change-in-prod
+      ENCRYPTION_KEY: "${LANGFUSE_ENCRYPTION_KEY:-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90}"
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_INIT_ORG_ID: local-org
+      LANGFUSE_INIT_ORG_NAME: Kaggle Agent Local
+      LANGFUSE_INIT_PROJECT_ID: local-proj
+      LANGFUSE_INIT_PROJECT_NAME: Autonomous ML Agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-local-dev
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-local-dev
+      LANGFUSE_INIT_USER_EMAIL: admin@local.dev
+      LANGFUSE_INIT_USER_NAME: Local Dev
+      LANGFUSE_INIT_USER_PASSWORD: localdevpass
+    networks:
+      - observability-net
+      - host-bridge
+    mem_limit: 1g
+    restart: unless-stopped
+
+networks:
+  sandbox-internal:
+    internal: true
+  observability-net:
+    internal: true
+  host-bridge:
+    driver: bridge
+
+volumes:
+  langfuse_pg_data:

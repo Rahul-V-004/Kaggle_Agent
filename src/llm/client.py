@@ -218,6 +218,16 @@ class LiteLLMGateway:
 
         raise RuntimeError(f"All candidate models failed for role '{role}': {last_exc}")
 
+    @staticmethod
+    def _format_field_spec(response_model: type[BaseModel]) -> str:
+        lines: list[str] = []
+        for fname, finfo in response_model.model_fields.items():
+            ann = finfo.annotation
+            ann_str = getattr(ann, "__name__", str(ann)).replace("typing.", "")
+            req = "required" if finfo.is_required() else f"default={finfo.default!r}"
+            lines.append(f"- {fname}: {ann_str} ({req})")
+        return "\n".join(lines)
+
     async def generate_structured(
         self,
         *,
@@ -230,9 +240,11 @@ class LiteLLMGateway:
     ) -> tuple[T, LLMResult]:
         """Request JSON conforming to response_model with Pydantic retry validation."""
         cfg = self.router.get_role_config(role)
-        schema_json = json.dumps(response_model.model_json_schema(), indent=2)
+        field_spec = self._format_field_spec(response_model)
         sys_msg = (
-            f"{system_prompt}\n\nRespond ONLY with valid JSON matching this schema:\n{schema_json}"
+            f"{system_prompt}\n\n"
+            f"Respond ONLY with a single JSON object containing actual values for these fields "
+            f"(do NOT return a JSON Schema with 'properties' or 'type'):\n{field_spec}"
         )
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": sys_msg},

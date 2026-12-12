@@ -1,54 +1,65 @@
 # Per-node LiteLLM routing configuration.
 # Swap any node's model or provider here without changing Python code.
-# NVIDIA Build uses the `nvidia_nim/` prefix in LiteLLM with NVIDIA_NIM_API_KEY.
+# Verified against live NVIDIA Build NIM catalog.
 
 defaults:
   temperature: 0.1
-  max_tokens: 2048
+  max_tokens: 4096
   timeout_sec: 90
   max_retries: 2
+  extra_body:
+    chat_template_kwargs:
+      enable_thinking: false
 
 roles:
   intake:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
     temperature: 0.0
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   eda:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.1
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   lock_cv:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.0
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   planner:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.2
-    max_tokens: 3072
+    max_tokens: 8192
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: true
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   repair:
-    model: nvidia_nim/qwen/qwen2.5-coder-32b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
     temperature: 0.0
     fallbacks:
-      - nvidia_nim/meta/llama-3.3-70b-instruct
+      - nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
 
   reflector:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.1
+    max_tokens: 8192
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: true
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   report:
-    model: nvidia_nim/meta/llama-3.3-70b-instruct
+    model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
     temperature: 0.2
     max_tokens: 4096
     fallbacks:
-      - nvidia_nim/qwen/qwen2.5-72b-instruct
+      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
