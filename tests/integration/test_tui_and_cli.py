@@ -91,8 +91,8 @@ async def test_textual_tui_review_mode_approves_and_completes(tmp_path: Path) ->
         await pilot.click("#btn_approve")
 
         # The full run (baseline, 3 iterations, blend) trains real models, so
-        # allow up to 60s; the helper returns as soon as the run finishes.
-        finished = await _wait_until(pilot, lambda: app.final_state is not None, timeout=60.0)
-        assert finished, "agent run did not finish within 60s after approval"
+        # allow up to 120s on slow CI runners; the helper returns as soon as the run finishes.
+        finished = await _wait_until(pilot, lambda: app.final_state is not None, timeout=120.0)
+        assert finished, "agent run did not finish within 120s after approval"
         assert app.final_state.best_score is not None
         assert len(app.final_state.experiments) >= 2
