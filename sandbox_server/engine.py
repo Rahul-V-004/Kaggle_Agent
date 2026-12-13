@@ -155,12 +155,11 @@ def _prepare_model_matrices(
                 if frame is not None:
                     frame[col] = pd.to_numeric(frame[col], errors="coerce").astype(float)
 
-    if model_family in {"ridge", "logistic"}:
-        for col in tr.columns:
-            med = float(tr[col].median()) if not tr[col].dropna().empty else 0.0
-            for frame in (tr, va, te):
-                if frame is not None:
-                    frame[col] = frame[col].replace([np.inf, -np.inf], np.nan).fillna(med)
+    for col in tr.columns:
+        med = float(tr[col].median()) if not tr[col].dropna().empty else 0.0
+        for frame in (tr, va, te):
+            if frame is not None:
+                frame[col] = frame[col].replace([np.inf, -np.inf], np.nan).fillna(med)
 
     # Assert exact schema parity
     feature_names = [str(c) for c in tr.columns]
@@ -256,7 +255,8 @@ def _build_estimator(
         if "alpha" in params:
             log_kwargs["alpha"] = float(params["alpha"])
         elif "C" in params:
-            log_kwargs["alpha"] = 1.0 / float(params["C"])
+            c_val = float(params["C"])
+            log_kwargs["alpha"] = 1.0 / c_val if c_val > 0 else 1.0
         return LogisticRegression(**log_kwargs)
 
     raise ValueError(f"Unsupported model_family '{model_family}'.")
@@ -468,6 +468,14 @@ def run_cv_experiment(
     ]
     X_raw = train_df[base_feature_cols].copy()
     y_series = train_df[contract.target_col].copy()
+
+    # Handle missing target values: impute with median for regression
+    if contract.problem_type == "regression" and y_series.isna().any():
+        median_val = float(pd.to_numeric(y_series, errors="coerce").median())
+        if pd.isna(median_val):
+            median_val = 0.0
+        y_series = y_series.fillna(median_val)
+
     y_enc, n_classes = _encode_target(y_series, contract.problem_type)
 
     X_test_raw: pd.DataFrame | None = None
@@ -708,7 +716,16 @@ def inspect_experiment_errors(
 
     train_df, _ = session.get_dataset(contract.dataset_id)
     oof = np.load(record.oof_path)
-    y_enc, _ = _encode_target(train_df[contract.target_col], contract.problem_type)
+    y_series = train_df[contract.target_col].copy()
+
+    # Handle missing target values for regression
+    if contract.problem_type == "regression" and y_series.isna().any():
+        median_val = float(pd.to_numeric(y_series, errors="coerce").median())
+        if pd.isna(median_val):
+            median_val = 0.0
+        y_series = y_series.fillna(median_val)
+
+    y_enc, _ = _encode_target(y_series, contract.problem_type)
     valid_mask = ~np.isnan(oof[:, 0] if oof.ndim == 2 else oof)
 
     y_valid = y_enc[valid_mask]
@@ -750,7 +767,7 @@ def inspect_experiment_errors(
     summary = (
         f"Experiment {experiment_id} ({record.model_family}, "
         f"{contract.metric}={record.cv_score_mean}): "
-        f"mean_row_error={float(np.mean(errors)):.5f}; "
+        f"mean_row_error={float(np.nanmean(errors)):.5f}; "
         f"worst_slices={[f'{s.slice_name} ({s.mean_error})' for s in worst_slices[:3]]}"
     )
 
@@ -792,7 +809,10 @@ def blend_oof_predictions(
         if rec.cv_score_mean is not None:
             single_scores.append(rec.cv_score_mean)
 
-    valid_mask = ~np.isnan(oofs[0][:, 0] if oofs[0].ndim == 2 else oofs[0])
+    valid_mask = np.ones(len(train_df), dtype=bool)
+    for o in oofs:
+        o_flat = o[:, 0] if o.ndim == 2 else o
+        valid_mask &= ~np.isnan(o_flat)
     y_valid = y_enc[valid_mask]
     best_single = (
         max(single_scores) if contract.metric_direction == "maximize" else min(single_scores)

@@ -216,3 +216,134 @@ async def test_fastmcp_registers_exact_18_tools_and_roundtrips(tmp_path: Path) -
         )
         assert res.data.n_rows_train == 120
         assert res.data.target_summary["nunique"] == 2
+
+
+def test_regression_with_missing_target_values(tmp_path: Path) -> None:
+    """Regression with NaN in target column should impute and succeed."""
+    rng = np.random.default_rng(42)
+    n = 100
+    x1 = rng.normal(size=n)
+    x2 = rng.normal(size=n)
+    y = 3.0 * x1 - 2.0 * x2 + rng.normal(scale=0.1, size=n)
+    # Introduce NaNs in target
+    y[::10] = np.nan
+    df = pd.DataFrame({"x1": x1, "x2": x2, "target": y})
+    p = tmp_path / "data.csv"
+    df.to_csv(p, index=False)
+
+    sess = SandboxSessionManager(datasets_dir=tmp_path, artifacts_dir=tmp_path / "artifacts")
+    meta = sess.register_dataset(str(p), test_path=None)
+    contract = engine.lock_cv_strategy(
+        sess,
+        dataset_id=meta.dataset_id,
+        target_col="target",
+        problem_type="regression",
+        metric="rmse",
+        cv_strategy="kfold",
+        n_splits=4,
+    )
+    rec = engine.run_cv_experiment(
+        sess,
+        contract_id=contract.contract_id,
+        recipe_id=contract.baseline_recipe_id,
+        model_family="ridge",
+    )
+    assert rec.status == "success"
+    assert rec.cv_score_mean is not None
+
+
+def test_blend_with_nan_oofs_across_experiments(tmp_path: Path) -> None:
+    """Blending experiments whose OOFs have NaN at different positions should not crash."""
+    rng = np.random.default_rng(42)
+    n = 80
+    x1 = rng.normal(size=n)
+    x2 = rng.normal(size=n)
+    y = 3.0 * x1 - 2.0 * x2 + rng.normal(scale=0.1, size=n)
+    df = pd.DataFrame({"x1": x1, "x2": x2, "target": y})
+    p = tmp_path / "data.csv"
+    df.to_csv(p, index=False)
+
+    sess = SandboxSessionManager(datasets_dir=tmp_path, artifacts_dir=tmp_path / "artifacts")
+    meta = sess.register_dataset(str(p), test_path=None)
+    contract = engine.lock_cv_strategy(
+        sess,
+        dataset_id=meta.dataset_id,
+        target_col="target",
+        problem_type="regression",
+        metric="rmse",
+        cv_strategy="kfold",
+        n_splits=4,
+    )
+
+    exp_a = engine.run_cv_experiment(
+        sess,
+        contract_id=contract.contract_id,
+        recipe_id=contract.baseline_recipe_id,
+        model_family="ridge",
+    )
+
+    # Manually inject NaN into experiment B's OOF at different positions than A
+    oof_b = np.load(exp_a.oof_path).copy()
+
+    nan_oof_path = sess.artifacts_dir / "oofs" / "nan_oof_test.npy"
+    oof_b[:20] = np.nan
+    np.save(nan_oof_path, oof_b)
+
+    from sandbox_server.models import ExperimentRecord
+
+    rec_nan = ExperimentRecord(
+        experiment_id="exp_nan_test",
+        iteration=2,
+        contract_id=contract.contract_id,
+        recipe_id=contract.baseline_recipe_id,
+        model_family="ridge",
+        hypothesis="NaN OOF test",
+        status="success",
+        cv_score_mean=0.5,
+        cv_score_std=0.1,
+        fold_scores=[0.4, 0.5, 0.5, 0.6],
+        oof_path=str(nan_oof_path),
+    )
+    sess.save_experiment(rec_nan)
+
+    # Blend should not crash despite NaN in one experiment's OOF
+    blend = engine.blend_oof_predictions(
+        sess,
+        contract_id=contract.contract_id,
+        experiment_ids=[exp_a.experiment_id, "exp_nan_test"],
+        method="optuna_weights",
+    )
+    assert blend.cv_score is not None
+
+
+def test_logistic_c_zero_does_not_divide_by_zero(tmp_path: Path) -> None:
+    """Logistic with C=0 should not raise ZeroDivisionError."""
+    rng = np.random.default_rng(42)
+    n = 60
+    x1 = rng.normal(size=n)
+    x2 = rng.normal(size=n)
+    y = ((1.2 * x1 + 0.8 * x2) > 0).astype(int)
+    df = pd.DataFrame({"x1": x1, "x2": x2, "target": y})
+    p = tmp_path / "data.csv"
+    df.to_csv(p, index=False)
+
+    sess = SandboxSessionManager(datasets_dir=tmp_path, artifacts_dir=tmp_path / "artifacts")
+    meta = sess.register_dataset(str(p), test_path=None)
+    contract = engine.lock_cv_strategy(
+        sess,
+        dataset_id=meta.dataset_id,
+        target_col="target",
+        problem_type="binary",
+        metric="roc_auc",
+        cv_strategy="stratified_kfold",
+        n_splits=3,
+    )
+    rec = engine.run_cv_experiment(
+        sess,
+        contract_id=contract.contract_id,
+        recipe_id=contract.baseline_recipe_id,
+        model_family="logistic",
+        model_params={"C": 0.0},
+    )
+    assert rec.status == "success"
+    assert rec.cv_score_mean is not None
