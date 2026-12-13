@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from sandbox_server.session import SandboxSessionManager
@@ -16,6 +17,23 @@ from tests.integration.test_agent_graph_integration import (
     ScriptedMockLLMGateway,
     _write_synthetic_dataset,
 )
+
+
+async def _wait_until(
+    pilot, condition: Callable[[], bool], timeout: float = 60.0, interval: float = 0.05
+) -> bool:
+    """Poll ``condition`` until it is true or ``timeout`` seconds pass.
+
+    Uses a wall-clock deadline instead of a fixed number of loop iterations, so
+    slow machines (busy laptops, CI runners) get enough time while fast runs
+    still return as soon as the condition holds.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        await pilot.pause(interval)
+    return condition()
 
 
 def test_model_router_normalizes_nvidia_api_key(monkeypatch, tmp_path: Path) -> None:
@@ -61,19 +79,20 @@ async def test_textual_tui_review_mode_approves_and_completes(tmp_path: Path) ->
 
     async with app.run_test() as pilot:
         # Wait until CVReviewModal appears and its buttons are mounted
-        for _ in range(100):
-            if isinstance(app.screen, CVReviewModal) and app.screen.query("#btn_approve"):
-                break
-            await pilot.pause(0.05)
-        assert isinstance(app.screen, CVReviewModal)
+        modal_ready = await _wait_until(
+            pilot,
+            lambda: (
+                isinstance(app.screen, CVReviewModal) and bool(app.screen.query("#btn_approve"))
+            ),
+            timeout=30.0,
+        )
+        assert modal_ready, "CVReviewModal did not appear within 30s"
 
         await pilot.click("#btn_approve")
 
-        for _ in range(200):
-            if app.final_state is not None:
-                break
-            await asyncio.sleep(0.05)
-
-        assert app.final_state is not None
+        # The full run (baseline, 3 iterations, blend) trains real models, so
+        # allow up to 60s; the helper returns as soon as the run finishes.
+        finished = await _wait_until(pilot, lambda: app.final_state is not None, timeout=60.0)
+        assert finished, "agent run did not finish within 60s after approval"
         assert app.final_state.best_score is not None
         assert len(app.final_state.experiments) >= 2
