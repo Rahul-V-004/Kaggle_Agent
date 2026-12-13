@@ -130,9 +130,7 @@ def run(
     max_iterations: Annotated[
         int, typer.Option("--max-iterations", help="Max FE/model iterations.")
     ] = 6,
-    headless: Annotated[
-        bool, typer.Option("--headless", help="Run without Textual TUI.")
-    ] = False,
+    headless: Annotated[bool, typer.Option("--headless", help="Run without Textual TUI.")] = False,
     in_process: Annotated[
         bool,
         typer.Option(
