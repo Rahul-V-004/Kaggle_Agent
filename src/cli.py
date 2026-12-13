@@ -169,6 +169,26 @@ def run(
             )
         )
     else:
+        # Patch Textual terminal_size to prevent ZeroDivisionError when the
+        # terminal reports (0, 0) dimensions (piped stdin, headless shells).
+        # Textual's mouse parser divides by terminal width/height in a
+        # background input thread, which our try/except around tui.run()
+        # cannot catch.
+        try:
+            from textual.driver import Driver as _Driver
+
+            if hasattr(_Driver, "terminal_size"):
+                _orig_ts = _Driver.terminal_size.fget
+
+                @property
+                def _safe_terminal_size(self) -> tuple[int, int]:
+                    w, h = _orig_ts(self)
+                    return max(1, w), max(1, h)
+
+                _Driver.terminal_size = _safe_terminal_size
+        except Exception:
+            pass
+
         tui = KaggleAgentTUI(
             runner=runner,
             user_prompt=prompt,
