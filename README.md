@@ -112,6 +112,34 @@ folder read-only and refuses paths outside it.
 
 > Status: the Docker stack has not yet been verified with a full end-to-end run.
 
+## Troubleshooting
+
+### TUI terminal driver crash
+
+If the Textual TUI crashes with `ZeroDivisionError: float division by zero`
+(on piped stdin, headless shells, or zero-size terminals), the agent
+automatically falls back to `--headless` mode and continues the run:
+
+```bash
+kaggle-agent --train ./datasets/rates.csv --prompt "..."  # falls back to headless if needed
+```
+
+To force headless mode explicitly:
+
+```bash
+kaggle-agent --headless --train ./datasets/rates.csv --prompt "..."
+```
+
+### Sandbox engine: missing values
+
+The sandbox engine now imputes missing values so runs don't crash on real-world
+datasets with blank cells:
+
+- **Regression target:** missing target values are imputed with the column median before encoding.
+- **Feature matrix:** missing feature values are imputed with the train-fold median for all model families (LightGBM, XGBoost, CatBoost, ridge, logistic).
+- **OOF blending:** blends experiments whose out-of-fold predictions contain NaN at different positions by intersecting valid rows across all sources.
+- **Logistic `C=0`:** guarded against division-by-zero when computing `alpha = 1/C`.
+
 ## Where outputs go
 
 Everything lands in `artifacts/` (git-ignored):
@@ -132,7 +160,7 @@ host is reachable. `traces.jsonl` is always written.
 ## Development
 
 ```bash
-.venv/bin/python -m pytest -q   # 13 tests, all mocked: no API key or Docker needed
+.venv/bin/python -m pytest -q   # 16 tests, all mocked: no API key or Docker needed
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 ```
@@ -142,6 +170,11 @@ environment is active, bare `pytest` can resolve to conda's Python and fail with
 `ModuleNotFoundError`.
 
 CI runs the same three checks on Python 3.12 for every pull request and every push to `main`.
+
+The `main` branch is protected:
+- Direct pushes are blocked; all changes must come through a pull request.
+- At least one approval is required before merging.
+- CI status checks (`lint-and-test`) must pass.
 
 ### Project layout
 
