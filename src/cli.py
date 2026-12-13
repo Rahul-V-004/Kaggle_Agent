@@ -169,11 +169,12 @@ def run(
             )
         )
     else:
-        # Patch Textual terminal_size to prevent ZeroDivisionError when the
-        # terminal reports (0, 0) dimensions (piped stdin, headless shells).
-        # Textual's mouse parser divides by terminal width/height in a
-        # background input thread, which our try/except around tui.run()
-        # cannot catch.
+        # Patch Textual internals to prevent ZeroDivisionError in the background
+        # input thread when the terminal reports zero dimensions or zero pixel
+        # dimensions (piped stdin, headless shells, etc.). The crash happens in
+        # XTermParser.parse_mouse_code at x /= x_ratio where x_ratio can be 0.0,
+        # which our try/except around tui.run() cannot catch because it occurs
+        # in a separate thread.
         try:
             from textual.driver import Driver as _Driver
 
@@ -186,6 +187,22 @@ def run(
                     return max(1, w), max(1, h)
 
                 _Driver.terminal_size = _safe_terminal_size
+        except Exception:
+            pass
+
+        try:
+            from textual import _xterm_parser
+
+            _orig_parse_mouse_code = _xterm_parser.XTermParser.parse_mouse_code
+
+            def _safe_parse_mouse_code(self, code: str):
+                try:
+                    return _orig_parse_mouse_code(self, code)
+                except ZeroDivisionError:
+                    # Drop the offending mouse event; safe to ignore.
+                    return None
+
+            _xterm_parser.XTermParser.parse_mouse_code = _safe_parse_mouse_code
         except Exception:
             pass
 
