@@ -177,8 +177,38 @@ def run(
             approval_mode=approval,
             max_iterations=max_iterations,
         )
-        tui.run()
-        state = tui.final_state
+        try:
+            tui.run()
+        except (ZeroDivisionError, OSError) as exc:
+            # Textual terminal driver can crash on zero-size terminals
+            # (e.g. piped stdin, headless shells). Fall back to headless.
+            console.print(
+                "[yellow]TUI terminal driver error; falling back to "
+                f"headless mode ({exc}).[/yellow]"
+            )
+            if tui.final_state is not None:
+                state = tui.final_state
+            else:
+                fallback_runner = _build_runner(
+                    run_id=f"run_{uuid.uuid4().hex[:8]}",
+                    mcp_url=mcp_url,
+                    in_process=in_process,
+                    artifacts_dir=artifacts_dir,
+                    datasets_dir=datasets_dir,
+                    checkpoint_db=checkpoint_db,
+                )
+                state = asyncio.run(
+                    _run_headless(
+                        runner=fallback_runner,
+                        user_prompt=prompt,
+                        train_path=str(train),
+                        test_path=str(test) if test else None,
+                        approval_mode=approval,
+                        max_iterations=max_iterations,
+                    )
+                )
+        else:
+            state = tui.final_state
 
     if state is not None:
         table = Table(title=f"Run Complete ({state.run_id})")
