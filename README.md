@@ -62,7 +62,7 @@ git clone https://github.com/Rahul-V-004/Kaggle_Agent.git
 cd Kaggle_Agent
 uv venv -p 3.12
 source .venv/bin/activate
-uv pip install -e ".[sandbox,dev]"
+uv pip install -e ".[dev]"
 
 cp .env.example .env          # then set NVIDIA_NIM_API_KEY in .env
 ```
