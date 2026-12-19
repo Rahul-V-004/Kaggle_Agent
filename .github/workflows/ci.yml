@@ -39,3 +39,6 @@ jobs:
 
       - name: Tests
         run: python -m pytest -q
+
+      - name: Sandbox smoke benchmark
+        run: python benchmarks/smoke_sandbox.py

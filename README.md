@@ -163,13 +163,14 @@ host is reachable. `traces.jsonl` is always written.
 .venv/bin/python -m pytest -q   # 16 tests, all mocked: no API key or Docker needed
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
+.venv/bin/python benchmarks/smoke_sandbox.py   # sandbox end to end, no LLM, ~5s
 ```
 
 Use `python -m pytest` from the venv rather than bare `pytest`. If conda's `base`
 environment is active, bare `pytest` can resolve to conda's Python and fail with
 `ModuleNotFoundError`.
 
-CI runs the same three checks on Python 3.12 for every pull request and every push to `main`.
+CI runs all four of these on Python 3.12 for every pull request and every push to `main`.
 
 The `main` branch is protected:
 - Direct pushes are blocked; all changes must come through a pull request.
