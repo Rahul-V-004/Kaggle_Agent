@@ -230,6 +230,8 @@ def _build_estimator(
             "depth": params.pop("depth", 6),
             "random_seed": seed,
             "verbose": 0,
+            # Without this, every fit writes logs to ./catboost_info in the working directory.
+            "allow_writing_files": False,
             **params,
         }
         if problem_type == "regression":

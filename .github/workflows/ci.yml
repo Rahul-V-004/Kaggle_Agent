@@ -38,4 +38,9 @@ jobs:
         run: python -m ruff format --check .
 
       - name: Tests
-        run: python -m pytest -q
+        # faulthandler_timeout: if a test runs over 60s, dump every thread's stack to the log
+        # (diagnoses hangs such as the intermittent TUI review-mode one; does not stop the test).
+        run: python -m pytest -q -o faulthandler_timeout=60
+
+      - name: Sandbox smoke benchmark
+        run: python benchmarks/smoke_sandbox.py

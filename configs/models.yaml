@@ -1,6 +1,8 @@
 # Per-node LiteLLM routing configuration.
 # Swap any node's model or provider here without changing Python code.
 # Verified against live NVIDIA Build NIM catalog.
+# 2026-12-19: mistralai/mistral-large-4-1t-a52b returns 410 Gone (removed from the
+# catalog), so the two live Nemotron models now act as each other's fallback.
 
 defaults:
   temperature: 0.1
@@ -16,20 +18,19 @@ roles:
     model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
     temperature: 0.0
     fallbacks:
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
+      - nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
 
   eda:
     model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.1
     fallbacks:
       - nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
 
   lock_cv:
     model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
     temperature: 0.0
     fallbacks:
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
+      - nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
 
   planner:
     model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
@@ -39,7 +40,7 @@ roles:
       chat_template_kwargs:
         enable_thinking: true
     fallbacks:
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
+      - nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
 
   repair:
     model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
@@ -55,11 +56,11 @@ roles:
       chat_template_kwargs:
         enable_thinking: true
     fallbacks:
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
+      - nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
 
   report:
     model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
     temperature: 0.2
     max_tokens: 4096
     fallbacks:
-      - nvidia_nim/mistralai/mistral-large-4-1t-a52b
+      - nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
