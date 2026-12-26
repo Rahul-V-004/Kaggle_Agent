@@ -124,8 +124,18 @@ def _prepare_model_matrices(
     X_va: pd.DataFrame,
     X_te: pd.DataFrame | None,
     model_family: str,
+    drop_cols: list[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None, list[str]]:
-    """Convert raw datetime/string/category columns cleanly using train-fold statistics only."""
+    """Convert raw datetime/string/category columns cleanly using train-fold statistics only.
+
+    ``drop_cols`` (the contract's dropped columns) are removed here, after the recipe ran:
+    recipes may use them (e.g. as a groupby key), but the model never sees them.
+    """
+    if drop_cols:
+        X_tr = X_tr.drop(columns=[c for c in drop_cols if c in X_tr.columns])
+        X_va = X_va.drop(columns=[c for c in drop_cols if c in X_va.columns])
+        if X_te is not None:
+            X_te = X_te.drop(columns=[c for c in drop_cols if c in X_te.columns])
     tr = X_tr.copy()
     va = X_va.copy()
     te = X_te.copy() if X_te is not None else None
@@ -465,9 +475,9 @@ def run_cv_experiment(
     folds_df = pd.read_parquet(contract.fold_artifact_path)
     params = model_params or {}
 
-    base_feature_cols = [
-        c for c in train_df.columns if c != contract.target_col and c not in contract.dropped_cols
-    ]
+    # Recipe inputs: every column except the target. Dropped columns stay available to
+    # recipe steps (e.g. groupby keys) and are removed in _prepare_model_matrices.
+    base_feature_cols = [c for c in train_df.columns if c != contract.target_col]
     X_raw = train_df[base_feature_cols].copy()
     y_series = train_df[contract.target_col].copy()
 
@@ -482,10 +492,14 @@ def run_cv_experiment(
 
     X_test_raw: pd.DataFrame | None = None
     if test_df is not None:
-        missing_in_test = [c for c in base_feature_cols if c not in test_df.columns]
+        missing_in_test = [
+            c
+            for c in base_feature_cols
+            if c not in test_df.columns and c not in contract.dropped_cols
+        ]
         if missing_in_test:
             raise ValueError(f"test_df is missing required feature columns: {missing_in_test}")
-        X_test_raw = test_df[base_feature_cols].copy()
+        X_test_raw = test_df[[c for c in base_feature_cols if c in test_df.columns]].copy()
 
     executor = FoldSafeRecipeExecutor(recipe.steps, target_col=contract.target_col)
     X_pre, X_test_pre = executor.prepare_pre_split(X_raw, X_test_raw)
@@ -516,7 +530,7 @@ def run_cv_experiment(
             seed=contract.seed,
         )
         X_tr_m, X_va_m, X_te_m, feat_names = _prepare_model_matrices(
-            X_tr_f, X_va_f, X_te_f, model_family=model_family
+            X_tr_f, X_va_f, X_te_f, model_family=model_family, drop_cols=contract.dropped_cols
         )
         last_feature_names = feat_names
 
@@ -622,9 +636,7 @@ def run_optuna_tuning(
     train_df, _ = session.get_dataset(contract.dataset_id)
     folds_df = pd.read_parquet(contract.fold_artifact_path)
 
-    base_feature_cols = [
-        c for c in train_df.columns if c != contract.target_col and c not in contract.dropped_cols
-    ]
+    base_feature_cols = [c for c in train_df.columns if c != contract.target_col]
     X_raw = train_df[base_feature_cols].copy()
     y_enc, n_classes = _encode_target(train_df[contract.target_col], contract.problem_type)
     executor = FoldSafeRecipeExecutor(recipe.steps, target_col=contract.target_col)
@@ -644,7 +656,7 @@ def run_optuna_tuning(
             seed=contract.seed,
         )
         X_tr_m, X_va_m, _, _ = _prepare_model_matrices(
-            X_tr_f, X_va_f, None, model_family=model_family
+            X_tr_f, X_va_f, None, model_family=model_family, drop_cols=contract.dropped_cols
         )
         cached_folds.append((X_tr_m, y_enc[tr_idx], X_va_m, y_enc[va_idx]))
 

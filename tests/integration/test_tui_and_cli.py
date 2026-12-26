@@ -36,6 +36,18 @@ async def _wait_until(
     return condition()
 
 
+def _approve_button_ready(app) -> bool:
+    """True once the review modal's Approve button exists AND has been laid out.
+
+    A widget can exist before Textual gives it a screen region; clicking it then lands
+    on the wrong spot, nothing is approved, and the run waits forever (issue #10).
+    """
+    if not isinstance(app.screen, CVReviewModal):
+        return False
+    buttons = app.screen.query("#btn_approve")
+    return bool(buttons) and buttons.first().region.width > 0
+
+
 def test_model_router_normalizes_nvidia_api_key(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test-token")
@@ -78,17 +90,13 @@ async def test_textual_tui_review_mode_approves_and_completes(tmp_path: Path) ->
     )
 
     async with app.run_test() as pilot:
-        # Wait until CVReviewModal appears and its buttons are mounted
-        modal_ready = await _wait_until(
-            pilot,
-            lambda: (
-                isinstance(app.screen, CVReviewModal) and bool(app.screen.query("#btn_approve"))
-            ),
-            timeout=30.0,
-        )
-        assert modal_ready, "CVReviewModal did not appear within 30s"
+        # Wait until the review modal's Approve button is mounted and laid out
+        modal_ready = await _wait_until(pilot, lambda: _approve_button_ready(app), timeout=30.0)
+        assert modal_ready, "CVReviewModal Approve button was not laid out within 30s"
 
-        await pilot.click("#btn_approve")
+        # pilot.click returns False if the click landed on another widget; fail fast then
+        clicked = await pilot.click("#btn_approve")
+        assert clicked, "click did not reach the Approve button"
 
         # The full run (baseline, 3 iterations, blend) trains real models, so
         # allow up to 120s on slow CI runners; the helper returns as soon as the run finishes.
