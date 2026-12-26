@@ -215,7 +215,14 @@ def create_mcp_server(session: SandboxSessionManager | None = None) -> FastMCP:
         aggs: list[Literal["mean", "std", "min", "max", "count", "nunique"]],
         scope: Literal["within_split", "train_only_lookup"] = "train_only_lookup",
     ) -> RecipeStepResult:
-        """Add group-by aggregation features (train_only_lookup or within_split scope)."""
+        """Add group-by aggregation features of a value column.
+
+        scope='train_only_lookup': aggregates fit on the training fold, looked up by key for
+        validation/test rows (for keys that repeat across rows in every split, e.g. a store).
+        scope='within_split': each split aggregates its own rows (features only, no target).
+        Use it for group/ID keys that never repeat across folds, e.g. patient_id under
+        group_kfold; dropped group columns can be used as group_cols.
+        """
         return recipes.add_groupby_aggregation(
             sess,
             base_recipe_id=base_recipe_id,
