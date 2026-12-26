@@ -12,7 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+# pyproject.toml references these files (license-files, readme), so the build needs them
+COPY pyproject.toml LICENSE NOTICE architecture.md ./
 COPY sandbox_server/ ./sandbox_server/
 
 RUN pip install --upgrade pip && \

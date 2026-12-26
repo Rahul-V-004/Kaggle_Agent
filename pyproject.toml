@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69.0"]
+requires = ["setuptools>=77.0"]  # 77+ for SPDX `license` / `license-files` (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "autonomous-ml-agent"
 version = "0.1.0"
 description = "Autonomous ML Research Agent using LangGraph, stage-scoped MCP tools, LiteLLM, and local Docker execution."
 readme = "architecture.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
 dependencies = [
     # Agent host: LangGraph, LLM gateway, tracing, TUI/CLI

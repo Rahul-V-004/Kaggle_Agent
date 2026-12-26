@@ -223,3 +223,8 @@ Milestones 0 to 2 of [`coding_plan.md`](coding_plan.md) are built and tested: sc
 deterministic sandbox with leakage tests, and the agent core. Milestone 3 (live runs on
 benchmark datasets) is next. Kaggle API submission and cloud hosting are deferred until V1
 is validated.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Rahul V and Aniruddha H D;
+see [NOTICE](NOTICE). Contributions are accepted under the same licence.
