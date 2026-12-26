@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import os
 
+from langgraph.checkpoint.serde._msgpack import STRICT_MSGPACK_ENABLED
+
 # Importing src sets LANGGRAPH_STRICT_MSGPACK=true via src/__init__.py
 import src  # noqa: F401  (side effect: sets env var)
-
-from langgraph.checkpoint.serde._msgpack import STRICT_MSGPACK_ENABLED
 
 
 def test_langgraph_strict_msgpack_enabled() -> None:
