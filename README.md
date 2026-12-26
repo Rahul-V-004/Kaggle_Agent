@@ -177,6 +177,30 @@ The `main` branch is protected:
 - At least one approval is required before merging.
 - CI status checks (`lint-and-test`) must pass.
 
+### Evals
+
+`benchmarks/` measures the live agent against datasets with known right answers:
+
+```bash
+.venv/bin/python -m benchmarks.evals        # print the no-LLM baselines (no API key needed)
+.venv/bin/python -m benchmarks.run_agent    # run the agent on every dataset (needs .env key)
+.venv/bin/python -m benchmarks.run_agent --datasets grouped_synthetic --repeats 3
+```
+
+Each run appends one row to `artifacts/benchmarks/results.jsonl` (and `results.csv`):
+
+- **Decisions** against the dataset's answer key: target, problem type, metric, CV
+  strategy, group/time column, group column dropped, at least 2 model families.
+- **Outcome**: the agent's score minus the no-LLM baseline (four model families plus a
+  blend on the correct CV). It is left empty when the agent picked the wrong CV, because
+  a leaky split inflates the score.
+- **Cost**: LLM calls, tokens, wall time and rejected tool calls.
+
+| Dataset | Tests | No-LLM baseline (ROC AUC) |
+|---|---|---|
+| `breast_cancer` | standard binary task | 0.9955 |
+| `grouped_synthetic` | several visits per patient: needs `group_kfold` on `patient_id` | 0.8794 |
+
 ### Project layout
 
 ```
@@ -189,6 +213,7 @@ src/cli.py          kaggle-agent entry point
 sandbox_server/     FastMCP server with the 18 ML tools
 configs/            per-role model routing
 docs/adr/           architecture decision records
+benchmarks/         smoke benchmark and agent evals (datasets, scoring, runner)
 tests/              unit (sandbox) and integration (graph, TUI) tests
 ```
 
