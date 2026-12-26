@@ -602,7 +602,10 @@ def _append_recipe_step(
             dropped_cols = c.dropped_cols
             break
 
-    feature_cols = [c for c in train_df.columns if c != target_col and c not in dropped_cols]
+    # Recipe steps see every column except the target, so dropped columns (group keys,
+    # IDs) can still be used, e.g. as groupby keys. The engine removes dropped columns
+    # right before modelling, and they are left out of the reported output columns.
+    feature_cols = [c for c in train_df.columns if c != target_col]
     sample_n = min(len(train_df), 100)
     X_sample = train_df[feature_cols].head(sample_n).copy()
     y_sample = (
@@ -626,13 +629,23 @@ def _append_recipe_step(
     # Run prior steps to get before_cols, then full steps to validate & get after_cols
     prev_executor = FoldSafeRecipeExecutor(base_recipe.steps, target_col=target_col)
     before_df = prev_executor.preview(X_sample, y_sample)
-    before_cols = [str(c) for c in before_df.columns]
+    before_cols = [str(c) for c in before_df.columns if c not in dropped_cols]
 
     new_executor = FoldSafeRecipeExecutor(new_steps, target_col=target_col)
     after_df = new_executor.preview(X_sample, y_sample)
+    after_df = after_df.drop(columns=[c for c in dropped_cols if c in after_df.columns])
     after_cols = [str(c) for c in after_df.columns]
 
     warnings_list: list[str] = []
+    if tool_name == "add_groupby_aggregation" and params.get("scope") != "within_split":
+        locked = [c for c in params.get("group_cols", []) if c in dropped_cols]
+        if locked:
+            warnings_list.append(
+                f"group_cols {locked} are locked group/ID columns. Under group CV their "
+                "values never repeat across folds, so scope='train_only_lookup' gives only "
+                "default values for validation and test rows. Use scope='within_split' to "
+                "aggregate each group's own rows (features only, no target)."
+            )
     if test_df is not None:
         te_cols = [c for c in feature_cols if c in test_df.columns]
         try:
