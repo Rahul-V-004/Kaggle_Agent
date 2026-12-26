@@ -1,4 +1,8 @@
-"""Dropped group columns: usable as recipe groupby keys, never model features (#13)."""
+"""Dropped group columns: usable as recipe groupby keys, never model features (#13).
+
+Tests verify that dropped columns (e.g. patient_id under group_kfold) can be used
+as recipe groupby keys but never reach the model as features.
+"""
 
 from __future__ import annotations
 
