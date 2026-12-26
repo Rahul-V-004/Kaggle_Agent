@@ -9,16 +9,26 @@ from __future__ import annotations
 
 import os
 
-from langgraph.checkpoint.serde._msgpack import STRICT_MSGPACK_ENABLED
-
 # Importing src sets LANGGRAPH_STRICT_MSGPACK=true via src/__init__.py
 import src  # noqa: F401  (side effect: sets env var)
+
+
+def _strict_enabled() -> bool:
+    """Read LangGraph's flag. Imported here, not at module level, on purpose.
+
+    LangGraph reads the env var once, at import. A module-level import would be sorted
+    above `import src` by ruff, and the test would then pass only when another test
+    module happened to import src first (it failed when run on its own).
+    """
+    from langgraph.checkpoint.serde import _msgpack
+
+    return _msgpack.STRICT_MSGPACK_ENABLED
 
 
 def test_langgraph_strict_msgpack_enabled() -> None:
     """LANGGRAPH_STRICT_MSGPACK must be true before langgraph is imported."""
     assert os.environ.get("LANGGRAPH_STRICT_MSGPACK") == "true"
-    assert STRICT_MSGPACK_ENABLED is True
+    assert _strict_enabled() is True
 
 
 def test_strict_msgpack_allows_pydantic_state_types() -> None:
@@ -29,6 +39,6 @@ def test_strict_msgpack_allows_pydantic_state_types() -> None:
     dicts, which prevents the "Deserializing unregistered type" warning and
     future blocking behavior.
     """
-    # STRICT_MSGPACK_ENABLED being True means langgraph will auto-build the
+    # The flag being True means langgraph will auto-build the
     # allowlist from AgentState's typed fields during StateGraph.compile().
-    assert STRICT_MSGPACK_ENABLED is True
+    assert _strict_enabled() is True
