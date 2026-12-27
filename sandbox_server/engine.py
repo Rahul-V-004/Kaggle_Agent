@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 import uuid
@@ -36,6 +37,8 @@ from sandbox_server.models import (
 )
 from sandbox_server.recipes import FoldSafeRecipeExecutor
 from sandbox_server.session import SandboxSessionManager
+
+logger = logging.getLogger(__name__)
 
 try:
     from catboost import CatBoostClassifier, CatBoostRegressor
@@ -274,21 +277,39 @@ def _build_estimator(
     raise ValueError(f"Unsupported model_family '{model_family}'.")
 
 
-def _configure_mlflow(session: SandboxSessionManager) -> None:
+def _configure_mlflow(session: SandboxSessionManager) -> str | None:
+    """Point MLflow at the configured server, or at a local SQLite store.
+
+    Returns the artifact location for new experiments: None for a server (it decides),
+    a folder under artifacts/ for the local store.
+    """
     uri = os.environ.get("MLFLOW_TRACKING_URI")
     if uri and not uri.startswith("file://"):
-        # Use configured remote URI only if reachable quickly; otherwise fall back to local mlruns
+        # Use configured remote URI only if reachable quickly; otherwise fall back to local
         import urllib.request
 
         try:
             urllib.request.urlopen(uri, timeout=1.0)
             mlflow.set_tracking_uri(uri)
-            return
+            return None
         except Exception:
             pass
-    local_dir = (session.artifacts_dir / "mlruns").resolve()
+    # Local fallback: SQLite. MLflow 3.x refuses the plain file store (file:// or ./mlruns)
+    # unless MLFLOW_ALLOW_FILE_STORE=true, which left every run unlogged (#8).
+    local_dir = (session.artifacts_dir / "mlflow_local").resolve()
     local_dir.mkdir(parents=True, exist_ok=True)
-    mlflow.set_tracking_uri(local_dir.as_uri())
+    mlflow.set_tracking_uri(f"sqlite:///{local_dir / 'mlflow.db'}")
+    return (local_dir / "artifacts").as_uri()
+
+
+def _set_mlflow_experiment(session: SandboxSessionManager, contract: CVContract) -> None:
+    """Configure tracking and select this dataset's experiment, creating it if needed."""
+    artifact_location = _configure_mlflow(session)
+    name = f"kaggle_agent_{contract.dataset_id}"
+    if artifact_location and mlflow.get_experiment_by_name(name) is None:
+        # Keep run files under artifacts/ instead of a ./mlruns in the working directory
+        mlflow.create_experiment(name, artifact_location=artifact_location)
+    mlflow.set_experiment(name)
 
 
 def _log_mlflow_experiment(
@@ -298,8 +319,7 @@ def _log_mlflow_experiment(
     model_params: dict[str, Any],
 ) -> str | None:
     try:
-        _configure_mlflow(session)
-        mlflow.set_experiment(f"kaggle_agent_{contract.dataset_id}")
+        _set_mlflow_experiment(session, contract)
         with mlflow.start_run(run_name=record.experiment_id) as run:
             mlflow.log_params(
                 {
@@ -322,7 +342,9 @@ def _log_mlflow_experiment(
             if recipe_path.exists():
                 mlflow.log_artifact(str(recipe_path))
             return run.info.run_id
-    except Exception:
+    except Exception as exc:
+        # Logging must never fail an experiment, but say why instead of failing silently
+        logger.warning("MLflow logging skipped for %s: %s", record.experiment_id, exc)
         return None
 
 
@@ -927,14 +949,13 @@ def blend_oof_predictions(
 
     mlflow_run_id: str | None = None
     try:
-        _configure_mlflow(session)
-        mlflow.set_experiment(f"kaggle_agent_{contract.dataset_id}")
+        _set_mlflow_experiment(session, contract)
         with mlflow.start_run(run_name=blend_id) as run:
             mlflow.log_params({"method": method, "sources": ",".join(experiment_ids)})
             mlflow.log_metric(f"cv_{contract.metric}_blend", cv_score)
             mlflow_run_id = run.info.run_id
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("MLflow logging skipped for blend %s: %s", blend_id, exc)
 
     return BlendResult(
         blend_experiment_id=blend_id,

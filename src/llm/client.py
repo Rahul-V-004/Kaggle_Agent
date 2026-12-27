@@ -39,6 +39,9 @@ class LLMResult(BaseModel):
     output_tokens: int = 0
     model: str = ""
     latency_ms: float = 0.0
+    # Provider calls behind this result. generate_structured() retries on invalid JSON,
+    # so one result can cost several calls; nodes add this to budget.llm_calls_used.
+    llm_calls: int = 1
 
 
 class LLMGateway(Protocol):
@@ -280,6 +283,7 @@ class LiteLLMGateway:
                 parsed = response_model.model_validate_json(raw_json)
                 res.input_tokens = total_in
                 res.output_tokens = total_out
+                res.llm_calls = attempt + 1
                 return parsed, res
             except Exception as exc:
                 last_err = str(exc)
