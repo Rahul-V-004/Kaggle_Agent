@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from sandbox_server.models import BlendResult, CVContract, ExperimentRecord, RecipeSummary
 from src.agent.prompts.templates import (
@@ -56,6 +56,23 @@ def _strip_summary_heading(text: str) -> str:
     if lines and _SUMMARY_HEADING.match(lines[0]):
         lines = lines[1:]
     return "\n".join(lines).strip()
+
+
+MODEL_FAMILIES: tuple[str, ...] = get_args(PlanDecision.model_fields["model_family"].annotation)
+
+
+def _model_family_status(
+    experiments: list[ExperimentRecord], problem_type: str
+) -> tuple[list[str], list[str]]:
+    """(tried, untried) model families, so the planner can see what it hasn't tried (#4).
+
+    Only families valid for the problem type are offered: the engine rejects ridge for
+    classification and logistic for regression.
+    """
+    invalid = "ridge" if problem_type in ("binary", "multiclass") else "logistic"
+    valid = [f for f in MODEL_FAMILIES if f != invalid]
+    tried = sorted({e.model_family for e in experiments})
+    return tried, [f for f in valid if f not in tried]
 
 
 def _bump_budget(state: AgentState, llm_res: LLMResult) -> dict[str, Any]:
@@ -342,9 +359,15 @@ def build_nodes(
             }
             for e in state.experiments[-6:]
         ]
+        tried_families, untried_families = _model_family_status(
+            state.experiments, state.cv_contract.problem_type
+        )
         user_msg = (
             f"Iteration: {next_iter}/{state.budget.max_iterations}\n"
             f"CVContract: {state.cv_contract.model_dump_json()}\n"
+            f"Model families tried so far: {tried_families or ['none']}\n"
+            f"Model families not tried yet: {untried_families} "
+            "(logistic/ridge need a scaled recipe: add_scaling_or_transform first)\n"
             f"Best score so far: {state.best_score} (experiment={state.best_experiment_id}, "
             f"recipe={best_exp.recipe_id if best_exp else state.cv_contract.baseline_recipe_id})\n"
             f"Available recipes: { {k: v.output_columns for k, v in state.recipes.items()} }\n"
