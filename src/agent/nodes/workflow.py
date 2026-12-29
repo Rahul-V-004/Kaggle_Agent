@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,9 +39,28 @@ from src.observability.tracer import AgentTracer
 NodeEventCallback = Callable[[str, str, dict[str, Any]], None] | None
 
 
+# "# Executive Summary", "**Executive Summary**", "Executive Summary:" and similar
+_SUMMARY_HEADING = re.compile(
+    r"^\s*(#{1,6}\s*)?(\*\*|__)?\s*executive summary\s*:?\s*(\*\*|__)?\s*:?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_summary_heading(text: str) -> str:
+    """Drop a leading "Executive Summary" heading the model adds itself (#8).
+
+    The report template already writes "## Executive Summary" above the model's text.
+    Only a first non-empty line that is just that heading (#, ** or plain) is removed.
+    """
+    lines = (text or "").strip().splitlines()
+    if lines and _SUMMARY_HEADING.match(lines[0]):
+        lines = lines[1:]
+    return "\n".join(lines).strip()
+
+
 def _bump_budget(state: AgentState, llm_res: LLMResult) -> dict[str, Any]:
     budget = state.budget.model_copy()
-    budget.llm_calls_used += 1
+    budget.llm_calls_used += llm_res.llm_calls
     budget.total_tokens_used += llm_res.input_tokens + llm_res.output_tokens
     return budget.model_dump()
 
@@ -170,7 +190,7 @@ def build_nodes(
             }
         )
         budget = state.budget.model_copy()
-        budget.llm_calls_used += 1
+        budget.llm_calls_used += llm_res.llm_calls
         budget.total_tokens_used += llm_res.input_tokens + llm_res.output_tokens
         _emit("problem_intake", "end", {"target_col": updated_spec.target_col})
         return {"problem_spec": updated_spec, "budget": budget}
@@ -208,7 +228,7 @@ def build_nodes(
             response_model=EDAReport,
         )
         budget = state.budget.model_copy()
-        budget.llm_calls_used += calls + 1
+        budget.llm_calls_used += calls + sum_res.llm_calls
         budget.total_tokens_used += tokens + sum_res.input_tokens + sum_res.output_tokens
         _emit("eda", "end", {"key_findings": eda_report.key_findings[:3]})
         return {"eda_report": eda_report, "budget": budget}
@@ -259,7 +279,7 @@ def build_nodes(
             output_columns=feature_cols,
         )
         budget = state.budget.model_copy()
-        budget.llm_calls_used += 1
+        budget.llm_calls_used += llm_res.llm_calls
         budget.total_tokens_used += llm_res.input_tokens + llm_res.output_tokens
         _emit(
             "lock_cv_contract",
@@ -392,7 +412,7 @@ def build_nodes(
             optuna_trials=decision.optuna_trials,
         )
         budget = state.budget.model_copy()
-        budget.llm_calls_used += calls + 1
+        budget.llm_calls_used += calls + dec_res.llm_calls
         budget.total_tokens_used += tokens + dec_res.input_tokens + dec_res.output_tokens
         _emit(
             "plan_and_fe",
@@ -577,7 +597,7 @@ def build_nodes(
         )
         budget = state.budget.model_copy()
         budget.current_repair_retries += 1
-        budget.llm_calls_used += calls + 1
+        budget.llm_calls_used += calls + dec_res.llm_calls
         budget.total_tokens_used += tokens + dec_res.input_tokens + dec_res.output_tokens
         _emit("repair", "end", {"repaired_recipe_id": repaired_plan.recipe_id})
         return {
@@ -617,7 +637,7 @@ def build_nodes(
             response_model=ReflectionDecision,
         )
         budget = state.budget.model_copy()
-        budget.llm_calls_used += 1
+        budget.llm_calls_used += llm_res.llm_calls
         budget.total_tokens_used += llm_res.input_tokens + llm_res.output_tokens
 
         should_stop = bool(hard_stop_reason) or (not decision.should_continue)
@@ -689,7 +709,7 @@ def build_nodes(
         )
 
         budget = state.budget.model_copy()
-        budget.llm_calls_used += 1
+        budget.llm_calls_used += summary_res.llm_calls
         budget.total_tokens_used += summary_res.input_tokens + summary_res.output_tokens
 
         lines = [
@@ -704,7 +724,7 @@ def build_nodes(
             f"**Dropped Columns:** `{contract.dropped_cols}`",
             "",
             "## Executive Summary",
-            summary_res.content or "Run completed.",
+            _strip_summary_heading(summary_res.content) or "Run completed.",
             "",
             "## Experiment Progression",
             "| Iter | Experiment ID | Model | Recipe | Status | CV Mean | Std | MLflow Run |",
