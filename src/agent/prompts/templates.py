@@ -4,7 +4,7 @@ PROMPT_VERSIONS: dict[str, str] = {
     "intake": "v1.0",
     "eda": "v1.0",
     "lock_cv": "v1.0",
-    "planner": "v1.0",
+    "planner": "v1.1",
     "repair": "v1.0",
     "reflector": "v1.0",
     "report": "v1.0",
@@ -56,12 +56,22 @@ PLANNER_TOOL_SYSTEM_PROMPT = (
     "- Call 1 to 3 prep/FE MCP tools to build a new versioned recipe (using the suggested\n"
     "  new_recipe_id), OR reuse an existing recipe for a new model family or Optuna HPO.\n"
     "- Never target target_col in lag/rolling features or mutate CV splits.\n"
+    "- Model diversity: the final blend gains most from DIFFERENT model families. Until at\n"
+    "  least two families have been tried, prefer an untried family (see 'Model families not\n"
+    "  tried yet') on the best recipe over another round of feature engineering for the\n"
+    "  same family.\n"
+    "- Linear models need scaled numeric features: add a scaling step\n"
+    "  (add_scaling_or_transform, method='standard') to a recipe before using them.\n"
+    "  Use logistic for classification and ridge for regression, never the other way.\n"
     "When ready, stop calling tools and state your chosen recipe_id and model plan."
 )
 
 PLANNER_DECISION_SYSTEM_PROMPT = (
     "Emit the final ExperimentPlan decision as valid JSON matching PlanDecision.\n"
-    "Use an existing valid recipe_id from the session and a clear hypothesis."
+    "Use an existing valid recipe_id from the session and a clear hypothesis.\n"
+    "If only one model family has been tried so far, choose a different model_family unless\n"
+    "the hypothesis gives a concrete reason to stay. For logistic or ridge, pick a recipe\n"
+    "with a scaling step."
 )
 
 REPAIR_SYSTEM_PROMPT = (
